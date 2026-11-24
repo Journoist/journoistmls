@@ -1,3 +1,5 @@
+> **Journoist Fork (`journoistmls`)**
+> Maintained by Journoist as a pinned fork of [`djx-y-z/openmls_dart`](https://github.com/djx-y-z/openmls_dart), providing Dart/Flutter bindings for the official [`openmls/openmls`](https://github.com/openmls/openmls) Rust implementation of RFC 9420 (MIT License). See `LICENSE` and `THIRD_PARTY_NOTICES.txt` for full upstream attributions.
 # openmls - MLS Protocol for Dart
 
 [![pub package](https://img.shields.io/pub/v/openmls.svg)](https://pub.dev/packages/openmls)
