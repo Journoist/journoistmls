@@ -15,6 +15,18 @@ whole review target is in one place.
 > third-party audit, and no audit firm has reviewed this code. Passing the
 > included tests does not establish cryptographic security.
 
+## Review snapshot status
+
+- This folder is a scrubbed snapshot of Journoist's client-side OpenMLS code
+  for an open community security review. It is not a formal paid audit.
+- Active app and chat development continues in the private Journoist
+  repository. Snapshots here are updated only on shipped releases that touch
+  chat or MLS code, and never in the middle of a feature.
+- Tie findings to the pinned git tag `review-2026-12-27` or to an exact commit
+  SHA.
+
+See [CHANGELOG.md](CHANGELOG.md) for the snapshot history.
+
 ## What is in this package
 
 - `lib/src/mls_protocol_engine.dart` - `MlsIdentity` and `MlsProtocolEngine`,
