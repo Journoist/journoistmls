@@ -1,0 +1,22 @@
+name: journoist_crypto
+description: >-
+  Client-side OpenMLS / E2EE chat wrapper extracted from Journoist for an
+  independent community security review. Contains no network or backend code.
+version: 0.2.0
+publish_to: none
+repository: https://github.com/Journoist/journoistmls/tree/main/security-review
+issue_tracker: https://github.com/Journoist/journoistmls/issues
+
+environment:
+  sdk: '^3.10.7'
+dependencies:
+  # Pinned to the OpenMLS fork at the root of this same repository
+  # (Journoist/journoistmls); this ref is commit 4211b7709f5faa48aca66fb90ff3e20884f29cf3.
+  openmls:
+    git:
+      url: https://github.com/Journoist/journoistmls.git
+      ref: 4211b7709f5faa48aca66fb90ff3e20884f29cf3
+
+dev_dependencies:
+  lints: ^5.1.1
+  test: ^1.25.8
