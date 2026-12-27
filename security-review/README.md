@@ -22,8 +22,8 @@ whole review target is in one place.
 - Active app and chat development continues in the private Journoist
   repository. Snapshots here are updated only on shipped releases that touch
   chat or MLS code, and never in the middle of a feature.
-- Tie findings to the pinned git tag `review-2026-12-27` or to an exact commit
-  SHA.
+- Tie findings to the current pinned git tag `review-059` (or
+  `review-2026-12-27` for the first snapshot), or to an exact commit SHA.
 
 See [CHANGELOG.md](CHANGELOG.md) for the snapshot history.
 
@@ -38,17 +38,25 @@ See [CHANGELOG.md](CHANGELOG.md) for the snapshot history.
   `RecipientKeyBundle` / `EncryptedMessageEnvelope` models.
 - `lib/src/chat_link_parser.dart` - the on-device URL and drop-link parser used
   by encrypted chat text.
+- `lib/src/chat_wire_message.dart`, `lib/src/disappearing_messages.dart` - the
+  pure-Dart wire codec for encrypted OpenMLS messages, including
+  disappearing-timer and delivery/read receipt control messages, and the
+  disappearing-mode enum.
 - `client/` - **read-only reference files** from the Flutter-side wrapper
-  (`mls_chat_client.dart`, `local_chat_store.dart`, `disappearing_messages.dart`).
-  They show storage-key scoping, key lifecycle, the local SQLCipher chat
-  store, and safety-number computation. They depend on Flutter plugins, so
-  they are excluded from `dart analyze` and the pure-Dart test suite. Review
-  them by reading the code.
+  (`mls_chat_client.dart`, `local_chat_store.dart`, `local_chat_settings.dart`,
+  `disappearing_messages.dart`, `chat_settings_screen.dart`,
+  `chat_conversation_screen.dart`). They show storage-key scoping, key
+  lifecycle, the local SQLCipher chat store, local chat settings and
+  screenshot protection, the encrypted chat screens (receipt send/apply and
+  control-message handling), and safety-number computation. They depend on
+  Flutter plugins, so they are excluded from `dart analyze` and the pure-Dart
+  test suite. Review them by reading the code. Some imports in the two screen
+  files point to app-only files that are intentionally not copied.
 - `test/` - the directly related pure-Dart unit tests.
 
-Git history, unrelated app code, UI screens, admin/moderation code, relay
-transport, and all backend files are intentionally not copied. There is no
-network code in this package.
+Git history, unrelated app code, non-chat UI screens, admin/moderation code,
+relay transport, and all backend files are intentionally not copied. There is
+no network code in this package.
 
 ### Extraction changes
 
@@ -58,6 +66,9 @@ Only these edits were made while extracting the code:
   reserved placeholder `example.org`. Parsing logic is unchanged.
 - Comments that named the server technology were changed to neutral wording.
 - Import paths were adjusted; minor style changes satisfy the analyzer.
+- Release 059 updates were copied verbatim except for header notes and
+  import-path adjustments. Private app-only import paths in the reference
+  screens were kept as-is so the screens still read against the app layout.
 - Package metadata now points at this repository, with this package under
   `security-review/`.
 
@@ -112,8 +123,9 @@ user plaintext ------> MlsChatClient (client/mls_chat_client.dart, Flutter)
   can read the OS key store, is out of scope.
 - **Third-party dependencies.** OpenMLS, SQLCipher, Flutter plugins, and the
   Dart SDK are reviewed upstream, not here.
-- **Product UI and server-side policy.** Chat screens, moderation, account
-  policy, and admin flows are not included.
+- **Product UI and server-side policy.** Chat screens are included only as
+  unanalyzed read-only reference. Moderation, account policy, and admin flows
+  are not included.
 
 The intended security property is that message plaintext and private key
 material stay on the client, and only opaque MLS ciphertext is passed to the

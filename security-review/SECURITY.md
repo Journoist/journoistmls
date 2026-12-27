@@ -12,7 +12,7 @@ anything:
 1. Use GitHub Private Vulnerability Reporting on the
    [`Journoist/journoistmls`](https://github.com/Journoist/journoistmls)
    repository (**Security** tab -> **Report a vulnerability**), or
-2. Email **security@journoist.com** (this route is always available).
+2. Email **contact@journoist.com** (this route is always available).
 
 Include a clear description, the affected file or function, reproduction
 steps or a proof of concept, and the impact you believe it has. If you are
