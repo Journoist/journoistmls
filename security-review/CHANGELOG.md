@@ -3,6 +3,36 @@
 History of the scrubbed snapshots in `security-review/`. Tie findings to a
 tag or an exact commit SHA.
 
+## 2027-01-01 - `review-065`
+
+Release 064.1 E2EE chat push and MLS relay coordinator updates (synced at
+Release 065; Release 065 itself only changed web Video Drop player pages and
+public video queue endpoints outside this package).
+
+- Pulled the scrubbed Release 064.1 client-side chat/MLS updates from private
+  commit `e485412` (strictly scrubbed: no HTTP relay transport, no PHP or
+  backend code, no secrets, no production domains):
+  - `client/chat_notification_helper.dart` - deterministic
+    `dm_<conversation_id>` notification tagging, stable positive FNV-1a 32-bit
+    numeric notification IDs, active-conversation suppression/cancellation,
+    and plaintext-free unread-count-only notification bodies over the
+    `com.journoist/chat_notifications` `MethodChannel`.
+  - `client/mls_relay_coordinator.dart` - `suppressPush` forwarding for
+    non-visible MLS control frames, decrypt-failure retry cap with
+    error-code-only logging (no plaintext), and deferred delivery ordering
+    behind later Welcome messages (HTTP transport `chat_service.dart` stays
+    excluded).
+  - `client/chat_conversation_screen.dart` - sends `suppressPush: true` on
+    delivery receipts, read receipts, and disappearing-timer updates; integrates
+    `ChatNotificationHelper` active-thread cancellation and incoming push
+    refresh; adds bounded group-hop sync and friendlier decrypt-error handling.
+- `client/*.dart` files remain read-only reference only. They are excluded
+  from `dart analyze` and the pure-Dart tests.
+- Backend push payload contract (not copied into this package): plaintext-free
+  identifiers + unread count only (`conversation_id`, `thread_id`,
+  `unread_count`), deterministic `dm_<conversation_id>` collapse key/tag, and
+  push suppression when `suppress_push: true`.
+
 ## 2026-12-27 - `review-059`
 
 Release 059 chat/MLS update: encrypted OpenMLS control-message receipts.

@@ -1,9 +1,9 @@
 // Read-only reference file copied from the Flutter app's encrypted chat
-// conversation screen (Release 059). Import paths are adjusted for this
-// package; logic is unchanged. It depends on Flutter plugins and is excluded
-// from `dart analyze` and the pure-Dart test suite. App-only imports below
-// (journoist_loader, external_link_policy, human_error_mapper, chat_service,
-// chat_session, mls_relay_coordinator, chat_screen_gateway, chat_activity_label,
+// conversation screen (Release 064.1 / snapshot review-065). Import paths are
+// adjusted for this package; logic is unchanged. It depends on Flutter plugins
+// and is excluded from `dart analyze` and the pure-Dart test suite. App-only
+// imports below (journoist_loader, external_link_policy, human_error_mapper,
+// chat_service, chat_session, chat_screen_gateway, chat_activity_label,
 // chat_message_meta, chat_message_text, chat_route_observer) are intentionally
 // not copied into this package. Review it by reading the code.
 import 'dart:async';
@@ -28,15 +28,16 @@ import '../../../shared/widgets/journoist_loader.dart';
 import '../data/chat_screen_gateway.dart';
 import '../data/chat_service.dart';
 import '../data/chat_session.dart';
-import '../data/mls_relay_coordinator.dart';
 import 'chat_activity_label.dart';
 import 'chat_message_meta.dart';
 import 'chat_message_text.dart';
+import 'chat_notification_helper.dart';
 import 'chat_route_observer.dart';
 import 'disappearing_messages.dart';
 import 'local_chat_settings.dart';
 import 'local_chat_store.dart';
 import 'mls_chat_client.dart';
+import 'mls_relay_coordinator.dart';
 
 /// Private conversation backed by the local MLS and chat stores.
 class ChatConversationScreen extends StatefulWidget {
@@ -223,11 +224,19 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
 
     if (_usesMls) {
       LocalChatSettings.revision.addListener(_refreshPreferences);
+      ChatService.incomingPushSignal.addListener(_onIncomingPush);
+      ChatNotificationHelper.activeConversationId = widget.conversationId;
+      unawaited(
+        ChatNotificationHelper.cancelForConversation(widget.conversationId),
+      );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         unawaited(_initializeChat());
       });
     } else {
+      unawaited(
+        ChatNotificationHelper.cancelForConversation(widget.conversationId),
+      );
       _load();
     }
   }
@@ -243,11 +252,29 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     }
   }
 
+  void _onIncomingPush() {
+    if (!_active || !_storeReady || !_usesMls) return;
+    final target = ChatService.incomingPushSignal.value.conversationId;
+    if (target == null || target == widget.conversationId) {
+      unawaited(_poll());
+    }
+  }
+
   void _visibility(bool visible) {
     _routeVisible = visible;
+    if (visible) {
+      ChatNotificationHelper.activeConversationId = widget.conversationId;
+      unawaited(
+        ChatNotificationHelper.cancelForConversation(widget.conversationId),
+      );
+    } else if (ChatNotificationHelper.activeConversationId ==
+        widget.conversationId) {
+      ChatNotificationHelper.activeConversationId = null;
+    }
     unawaited(_applyProtection());
     if (visible && _storeReady) {
       unawaited(_refreshHistory(force: true));
+      unawaited(_poll());
       unawaited(_flushPendingReceipts());
     }
   }
@@ -266,10 +293,20 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     _foreground =
         state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
+    if (state == AppLifecycleState.resumed && _routeVisible) {
+      ChatNotificationHelper.activeConversationId = widget.conversationId;
+      unawaited(
+        ChatNotificationHelper.cancelForConversation(widget.conversationId),
+      );
+    } else if (state != AppLifecycleState.resumed &&
+        ChatNotificationHelper.activeConversationId == widget.conversationId) {
+      ChatNotificationHelper.activeConversationId = null;
+    }
     unawaited(_applyProtection());
     if (_foreground && _routeVisible && _storeReady) {
       unawaited(_refreshHistory(force: true));
       if (state == AppLifecycleState.resumed) {
+        unawaited(_poll());
         unawaited(_flushPendingReceipts());
       }
     }
@@ -278,12 +315,16 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
   @override
   void dispose() {
     _exit = true;
+    if (ChatNotificationHelper.activeConversationId == widget.conversationId) {
+      ChatNotificationHelper.activeConversationId = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     chatRouteObserver.unsubscribe(this);
     _pollTimer?.cancel();
     _presenceTimer?.cancel();
     _expiryTimer?.cancel();
     LocalChatSettings.revision.removeListener(_refreshPreferences);
+    ChatService.incomingPushSignal.removeListener(_onIncomingPush);
     unawaited(_setSecure(false));
     unawaited(_purgeViewed());
     _composerController.dispose();
@@ -775,6 +816,31 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     }
   }
 
+  Future<void> _onDecryptError(int eventId, String reason) async {
+    if (_seenEvents.contains(eventId) ||
+        eventId <= _hiddenThrough ||
+        _recalls.contains(eventId)) {
+      return;
+    }
+    final notice = _MlsMessage(
+      'A message could not be decrypted on this device.',
+      isLocal: false,
+      notice: true,
+      isRead: true,
+      receiptDeliveredSent: true,
+      receiptReadSent: true,
+    );
+    if (!await _persist(eventId, notice)) return;
+    if (!mounted || !_seenEvents.add(eventId) || _recalls.contains(eventId)) {
+      return;
+    }
+    setState(() {
+      _mlsMessages.add(notice);
+      _loading = false;
+      _error = null;
+    });
+  }
+
   Future<void> _sendDeliveredReceipts(List<int> rawIds) async {
     if (!_mlsEnabled || _exit) return;
     final ids = [
@@ -788,7 +854,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     );
     final send = _sendQueue.then((_) async {
       try {
-        await _sendWithRecovery(wire);
+        await _sendWithRecovery(wire, suppressPush: true);
         for (final item in _mlsMessages) {
           if (item.eventId != null && ids.contains(item.eventId)) {
             item.receiptDeliveredSent = true;
@@ -823,7 +889,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
         return;
       }
       try {
-        await _sendWithRecovery(wire);
+        await _sendWithRecovery(wire, suppressPush: true);
         for (final item in _mlsMessages) {
           if (item.eventId != null && ids.contains(item.eventId)) {
             item.receiptReadSent = true;
@@ -882,6 +948,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
       try {
         final result = await _sendWithRecovery(
           ChatWireMessage.encodeTimer(mode),
+          suppressPush: true,
         );
         await _applyTimer(mode, (result['event_id'] as num).toInt());
       } catch (error, stack) {
@@ -1074,7 +1141,10 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     });
   }
 
-  Future<void> _syncCurrentGroup({required bool reportError}) async {
+  Future<void> _syncCurrentGroup({
+    required bool reportError,
+    int groupHop = 0,
+  }) async {
     final coordinator = widget.relayCoordinator!;
     final now = DateTime.now();
     bool canRetry(DateTime? after) =>
@@ -1116,17 +1186,28 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
         mlsGroupId: _mlsGroupId!,
         isActive: () => _active && _serverGroupPk == groupPk,
         onMessage: _receiveMessage,
+        onDecryptError: _onDecryptError,
       );
       if (!_active || _serverGroupPk != groupPk) return;
-      if (latest != null) _useGroup(latest);
+      if (latest != null && latest.serverGroupPk != groupPk) {
+        _useGroup(latest);
+        if (groupHop < 2 && _active) {
+          await _syncCurrentGroup(
+            reportError: reportError,
+            groupHop: groupHop + 1,
+          );
+          return;
+        }
+      }
       await _checkEncryptionNotice();
       await _refreshSecurity();
       await _applyProtection();
       if (!mounted) return;
-      if (_error != null || _loading) {
+      if (_error != null || _loading || _preparationMessage != null) {
         setState(() {
           _loading = false;
           _error = null;
+          if (_mlsEnabled) _preparationMessage = null;
         });
       }
     } catch (error, stack) {
@@ -1138,25 +1219,35 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
         return;
       }
       _logChatFailure('sync private messages', error, stack);
-      if (mounted && (_loading || (reportError && _mlsMessages.isEmpty))) {
+      if (!mounted) return;
+      final friendly = switch (error) {
+        _ when MlsRelayCoordinator.isMissingLocalGroup(error) =>
+          'The encryption session needs to reconnect. Tap to retry.',
+        CryptoException() =>
+          'This device could not decrypt a private message. Retry and check the Safety Number.',
+        _ =>
+          'Could not sync private messages. Check your connection and retry.',
+      };
+      if (_loading || (reportError && _mlsMessages.isEmpty)) {
         await _applyProtection();
         if (!mounted) return;
         setState(() {
           _loading = false;
-          _error = switch (error) {
-            _ when MlsRelayCoordinator.isMissingLocalGroup(error) =>
-              'The encryption session needs to reconnect. Tap to retry.',
-            CryptoException() =>
-              'This device could not decrypt a private message. Retry and check the Safety Number.',
-            _ =>
-              'Could not sync private messages. Check your connection and retry.',
-          };
+          _error = friendly;
         });
+      } else if (error is CryptoException ||
+          MlsRelayCoordinator.isMissingLocalGroup(error)) {
+        if (_preparationMessage != friendly) {
+          setState(() => _preparationMessage = friendly);
+        }
       }
     }
   }
 
-  Future<Map<String, dynamic>> _sendWithRecovery(String text) async {
+  Future<Map<String, dynamic>> _sendWithRecovery(
+    String text, {
+    bool suppressPush = false,
+  }) async {
     final coordinator = widget.relayCoordinator!;
     Future<Map<String, dynamic>> send([RelayGroup? group]) =>
         coordinator.sendEncryptedMessage(
@@ -1164,6 +1255,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
           mlsGroupId: group?.mlsGroupId ?? _mlsGroupId!,
           plaintext: text,
           chatWireVersion: text.startsWith(ChatWireMessage.wirePrefix) ? 2 : 1,
+          suppressPush: suppressPush,
         );
 
     await _mailboxSync;

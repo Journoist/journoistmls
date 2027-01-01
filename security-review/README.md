@@ -22,8 +22,8 @@ whole review target is in one place.
 - Active app and chat development continues in the private Journoist
   repository. Snapshots here are updated only on shipped releases that touch
   chat or MLS code, and never in the middle of a feature.
-- Tie findings to the current pinned git tag `review-059` (or
-  `review-2026-12-27` for the first snapshot), or to an exact commit SHA.
+- Tie findings to the current pinned git tag `review-065` (or earlier tags
+  `review-059` and `review-2026-12-27`), or to an exact commit SHA.
 
 See [CHANGELOG.md](CHANGELOG.md) for the snapshot history.
 
@@ -45,13 +45,17 @@ See [CHANGELOG.md](CHANGELOG.md) for the snapshot history.
 - `client/` - **read-only reference files** from the Flutter-side wrapper
   (`mls_chat_client.dart`, `local_chat_store.dart`, `local_chat_settings.dart`,
   `disappearing_messages.dart`, `chat_settings_screen.dart`,
-  `chat_conversation_screen.dart`). They show storage-key scoping, key
+  `chat_conversation_screen.dart`, `chat_notification_helper.dart`,
+  `mls_relay_coordinator.dart`). They show storage-key scoping, key
   lifecycle, the local SQLCipher chat store, local chat settings and
-  screenshot protection, the encrypted chat screens (receipt send/apply and
-  control-message handling), and safety-number computation. They depend on
+  screenshot protection, the encrypted chat screens (receipt send/apply,
+  control-message `suppressPush` handling, and decrypt-error recovery),
+  plaintext-free `dm_<conversation_id>` notification grouping/cancellation,
+  and MLS relay coordination (without HTTP transport). They depend on
   Flutter plugins, so they are excluded from `dart analyze` and the pure-Dart
-  test suite. Review them by reading the code. Some imports in the two screen
-  files point to app-only files that are intentionally not copied.
+  test suite. Review them by reading the code. Some imports in the screen and
+  coordinator files point to app-only files (such as `chat_service.dart`) that
+  are intentionally not copied.
 - `test/` - the directly related pure-Dart unit tests.
 
 Git history, unrelated app code, non-chat UI screens, admin/moderation code,
